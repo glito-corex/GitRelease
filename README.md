@@ -1,12 +1,14 @@
 # GitRelease
 
-A lightweight Rust command-line tool for browsing releases published on GitHub repositories.
+A lightweight Rust command-line tool for browsing and downloading releases published on GitHub repositories.
 
 ## Features
 
 - Fetches release information directly from the official GitHub REST API.
 - Works with public repositories without a GitHub token.
 - Interactive release selection.
+- Automatically selects the latest release with \`--last\`.
+- Downloads all assets from a release with \`--install\`.
 - Displays release notes and downloadable asset links, sizes, and download counts.
 - Supports HTTPS and SSH repository URLs.
 
@@ -14,45 +16,63 @@ A lightweight Rust command-line tool for browsing releases published on GitHub r
 
 Run the executable directly:
 
-```bash
+\`\`\`bash
 git-release --dir https://github.com/owner/repository
-```
+\`\`\`
 
-GitRelease is also designed as an external Git subcommand. Put `git-release.exe` (or the matching platform binary) in a directory available through `PATH`, then run:
+GitRelease is also designed as an external Git subcommand. Put \`git-release.exe\` (or the matching platform binary) in a directory available through \`PATH\`, then run:
 
-```bash
+\`\`\`bash
 git release --dir https://github.com/owner/repository
-```
+\`\`\`
 
 SSH URLs are also supported:
 
-```bash
+\`\`\`bash
 git release --dir git@github.com:owner/repository.git
-```
+\`\`\`
 
 Limit the number of releases retrieved (1 to 100):
 
-```bash
+\`\`\`bash
 git release --dir https://github.com/owner/repository --limit 10
-```
+\`\`\`
+
+Download all assets from the interactively selected release:
+
+\`\`\`bash
+git-release.exe --install --dir https://github.com/owner/repository
+\`\`\`
+
+Automatically download all assets from the latest release:
+
+\`\`\`bash
+git-release.exe --install --last https://github.com/owner/repository
+\`\`\`
+
+Downloaded files are saved in the \`GitRelease-downloads\` directory in the current working directory. GitRelease does not execute downloaded files.
 
 ## Build locally
 
-```bash
+\`\`\`bash
 cargo build --release
-```
+\`\`\`
 
-The executable is created in `target/release/` (`git-release.exe` on Windows).
+The executable is created in \`target/release/\` (\`git-release.exe\` on Windows).
 
 ## GitHub Actions
 
-The workflow builds Windows x64, Linux x64, macOS Intel, and macOS Apple Silicon binaries. Pushing a tag beginning with `v` also creates a GitHub Release and attaches the compiled archives.
+The workflow builds Windows x64, Linux x64, macOS Intel, and macOS Apple Silicon binaries. Pushing a tag beginning with \`v\` also creates a GitHub Release and attaches the compiled archives.
 
-```bash
+\`\`\`bash
 git tag v0.1.0
 git push origin v0.1.0
-```
+\`\`\`
 
 ## API
 
-GitRelease uses the public GitHub REST API endpoint `GET /repos/{owner}/{repo}/releases`. Public repositories do not require authentication. GitHub's unauthenticated API rate limits apply.
+GitRelease uses the public GitHub REST API endpoint \`GET /repos/{owner}/{repo}/releases\`. Public repositories do not require authentication. GitHub's unauthenticated API rate limits apply.
+
+## License
+
+GitRelease is licensed under the MIT License. See [LICENSE](LICENSE) for details.

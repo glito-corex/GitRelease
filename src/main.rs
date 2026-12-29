@@ -1,24 +1,39 @@
 use anyhow::{Context, Result, bail};
 use clap::Parser;
 use dialoguer::{Select, theme::ColorfulTheme};
-use reqwest::blocking::Client;
+use reqwest::blocking::{Client, Response};
 use serde::Deserialize;
+use std::fs::File;
+use std::io;
+use std::path::Path;
 use std::time::Duration;
 
 #[derive(Debug, Parser)]
 #[command(
     name = "git-release",
     version,
-    about = "Browse releases published on a GitHub repository"
+    about = "Browse and download releases published on a GitHub repository"
 )]
 struct Args {
     /// GitHub repository URL (HTTPS or SSH URL)
-    #[arg(long, value_name = "URL")]
-    dir: String,
+    #[arg(value_name = "URL", required_unless_present = "dir_option")]
+    dir: Option<String>,
+
+    /// GitHub repository URL (alternative to the positional URL)
+    #[arg(long = "dir", value_name = "URL", conflicts_with = "dir")]
+    dir_option: Option<String>,
 
     /// Maximum number of releases to retrieve (1-100)
     #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u8).range(1..=100))]
     limit: u8,
+
+    /// Download all assets from the selected release
+    #[arg(long)]
+    install: bool,
+
+    /// Select the latest release automatically
+    #[arg(long, requires = "install")]
+    last: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -49,7 +64,12 @@ fn main() {
 
 fn run() -> Result<()> {
     let args = Args::parse();
-    let (owner, repository) = parse_repository_url(&args.dir)?;
+    let repository_url = args
+        .dir
+        .as_deref()
+        .or(args.dir_option.as_deref())
+        .context("A GitHub repository URL is required")?;
+    let (owner, repository) = parse_repository_url(repository_url)?;
 
     println!("GitRelease v{}", env!("CARGO_PKG_VERSION"));
     println!("Repository: {owner}/{repository}");
@@ -84,39 +104,41 @@ fn run() -> Result<()> {
         return Ok(());
     }
 
-    let choices: Vec<String> = releases
-        .iter()
-        .map(|release| {
-            let title = release
-                .name
-                .as_deref()
-                .filter(|name| !name.trim().is_empty())
-                .unwrap_or(&release.tag_name);
-            let mut labels = Vec::new();
-            if release.prerelease {
-                labels.push("pre-release");
-            }
-            if labels.is_empty() {
-                format!("{}  —  {}", release.tag_name, title)
-            } else {
-                format!("{}  —  {} [{}]", release.tag_name, title, labels.join(", "))
-            }
-        })
-        .collect();
+    let selected_release = if args.last {
+        println!("Latest release selected automatically.");
+        0
+    } else {
+        let choices: Vec<String> = releases
+            .iter()
+            .map(|release| {
+                let title = release
+                    .name
+                    .as_deref()
+                    .filter(|name| !name.trim().is_empty())
+                    .unwrap_or(&release.tag_name);
+                if release.prerelease {
+                    format!("{}  —  {} [pre-release]", release.tag_name, title)
+                } else {
+                    format!("{}  —  {}", release.tag_name, title)
+                }
+            })
+            .collect();
 
-    let selected = Select::with_theme(&ColorfulTheme::default())
-        .with_prompt("Select a release to inspect")
-        .items(&choices)
-        .default(0)
-        .interact_opt()
-        .context("Could not read the selection")?;
+        let selected = Select::with_theme(&ColorfulTheme::default())
+            .with_prompt("Select a release to inspect")
+            .items(&choices)
+            .default(0)
+            .interact_opt()
+            .context("Could not read the selection")?;
 
-    let Some(index) = selected else {
-        println!("Selection cancelled.");
-        return Ok(());
+        let Some(index) = selected else {
+            println!("Selection cancelled.");
+            return Ok(());
+        };
+        index
     };
 
-    let release = &releases[index];
+    let release = &releases[selected_release];
     println!(
         "\nRelease: {}",
         release.name.as_deref().unwrap_or(&release.tag_name)
@@ -147,6 +169,59 @@ fn run() -> Result<()> {
         }
     }
 
+    if args.install {
+        download_assets(&client, &release.assets)?;
+    }
+
+    Ok(())
+}
+
+fn download_assets(client: &Client, assets: &[Asset]) -> Result<()> {
+    if assets.is_empty() {
+        bail!("The selected release has no assets to download");
+    }
+
+    let download_directory = Path::new("GitRelease-downloads");
+    std::fs::create_dir_all(download_directory)
+        .context("Could not create the GitRelease-downloads directory")?;
+
+    println!(
+        "\nDownloading {} asset(s) to {}...",
+        assets.len(),
+        download_directory.display()
+    );
+
+    for asset in assets {
+        let file_name = Path::new(&asset.name)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .filter(|name| !name.is_empty())
+            .context("GitHub returned an invalid asset filename")?;
+        let destination = download_directory.join(file_name);
+
+        println!("\nDownloading {}...", asset.name);
+        let mut response: Response = client
+            .get(&asset.browser_download_url)
+            .send()
+            .with_context(|| format!("Could not download {}", asset.name))?;
+        response
+            .error_for_status_ref()
+            .with_context(|| format!("Download failed for {}", asset.name))?;
+
+        let mut file = File::create(&destination)
+            .with_context(|| format!("Could not create {}", destination.display()))?;
+        let downloaded = io::copy(&mut response, &mut file)
+            .with_context(|| format!("Could not save {}", asset.name))?;
+
+        println!(
+            "Saved: {} ({})",
+            destination.display(),
+            format_bytes(downloaded)
+        );
+    }
+
+    println!("\nAll release assets have been downloaded.");
+    println!("Downloaded files are not executed automatically.");
     Ok(())
 }
 
