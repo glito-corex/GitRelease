@@ -1,0 +1,20 @@
+[package]
+name = "git-release"
+version = "0.1.0"
+edition = "2024"
+description = "A lightweight CLI for browsing GitHub repository releases"
+
+[[bin]]
+name = "git-release"
+path = "src/main.rs"
+
+[profile.release]
+strip = true
+lto = "thin"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+dialoguer = "0.11"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
