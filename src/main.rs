@@ -5,7 +5,7 @@ use reqwest::blocking::{Client, Response};
 use serde::Deserialize;
 use std::fs::File;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 #[derive(Debug, Parser)]
@@ -27,13 +27,21 @@ struct Args {
     #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u8).range(1..=100))]
     limit: u8,
 
-    /// Download all assets from the selected release
+    /// Download assets from the selected release
     #[arg(long)]
     install: bool,
 
     /// Select the latest release automatically
     #[arg(long, requires = "install")]
     last: bool,
+
+    /// Download only the asset with this exact filename (requires --install)
+    #[arg(long, value_name = "NAME", requires = "install")]
+    asset: Option<String>,
+
+    /// Directory where downloaded assets will be saved (requires --install)
+    #[arg(long, value_name = "PATH", requires = "install")]
+    output: Option<PathBuf>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -170,25 +178,48 @@ fn run() -> Result<()> {
     }
 
     if args.install {
-        download_assets(&client, &release.assets)?;
+        let assets_to_download = if let Some(asset_name) = args.asset.as_deref() {
+            let asset = release
+                .assets
+                .iter()
+                .find(|asset| asset.name == asset_name)
+                .with_context(|| {
+                    format!(
+                        "Asset '{asset_name}' was not found in release {}",
+                        release.tag_name
+                    )
+                })?;
+            vec![asset]
+        } else {
+            release.assets.iter().collect()
+        };
+
+        let output_directory = args
+            .output
+            .as_deref()
+            .unwrap_or_else(|| Path::new("GitRelease-downloads"));
+        download_assets(&client, &assets_to_download, output_directory)?;
     }
 
     Ok(())
 }
 
-fn download_assets(client: &Client, assets: &[Asset]) -> Result<()> {
+fn download_assets(client: &Client, assets: &[&Asset], output_directory: &Path) -> Result<()> {
     if assets.is_empty() {
         bail!("The selected release has no assets to download");
     }
 
-    let download_directory = Path::new("GitRelease-downloads");
-    std::fs::create_dir_all(download_directory)
-        .context("Could not create the GitRelease-downloads directory")?;
+    std::fs::create_dir_all(output_directory).with_context(|| {
+        format!(
+            "Could not create output directory {}",
+            output_directory.display()
+        )
+    })?;
 
     println!(
         "\nDownloading {} asset(s) to {}...",
         assets.len(),
-        download_directory.display()
+        output_directory.display()
     );
 
     for asset in assets {
@@ -197,7 +228,7 @@ fn download_assets(client: &Client, assets: &[Asset]) -> Result<()> {
             .and_then(|name| name.to_str())
             .filter(|name| !name.is_empty())
             .context("GitHub returned an invalid asset filename")?;
-        let destination = download_directory.join(file_name);
+        let destination = output_directory.join(file_name);
 
         println!("\nDownloading {}...", asset.name);
         let mut response: Response = client
@@ -220,7 +251,7 @@ fn download_assets(client: &Client, assets: &[Asset]) -> Result<()> {
         );
     }
 
-    println!("\nAll release assets have been downloaded.");
+    println!("\nAll requested release assets have been downloaded.");
     println!("Downloaded files are not executed automatically.");
     Ok(())
 }
