@@ -42,6 +42,10 @@ struct Args {
     /// Directory where downloaded assets will be saved (requires --install)
     #[arg(long, value_name = "PATH", requires = "install")]
     output: Option<PathBuf>,
+
+    /// Hide release details and show only essential download output
+    #[arg(long)]
+    quiet: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -79,9 +83,11 @@ fn run() -> Result<()> {
         .context("A GitHub repository URL is required")?;
     let (owner, repository) = parse_repository_url(repository_url)?;
 
-    println!("GitRelease v{}", env!("CARGO_PKG_VERSION"));
-    println!("Repository: {owner}/{repository}");
-    println!("Fetching releases from GitHub...\n");
+    if !args.quiet {
+        println!("GitRelease v{}", env!("CARGO_PKG_VERSION"));
+        println!("Repository: {owner}/{repository}");
+        println!("Fetching releases from GitHub...\n");
+    }
 
     let client = Client::builder()
         .user_agent(concat!("GitRelease/", env!("CARGO_PKG_VERSION")))
@@ -108,12 +114,16 @@ fn run() -> Result<()> {
         .json()
         .context("GitHub returned an invalid response")?;
     if releases.is_empty() {
-        println!("No published releases were found for this repository.");
+        if !args.quiet {
+            println!("No published releases were found for this repository.");
+        }
         return Ok(());
     }
 
     let selected_release = if args.last {
-        println!("Latest release selected automatically.");
+        if !args.quiet {
+            println!("Latest release selected automatically.");
+        }
         0
     } else {
         let choices: Vec<String> = releases
@@ -140,40 +150,45 @@ fn run() -> Result<()> {
             .context("Could not read the selection")?;
 
         let Some(index) = selected else {
-            println!("Selection cancelled.");
+            if !args.quiet {
+                println!("Selection cancelled.");
+            }
             return Ok(());
         };
         index
     };
 
     let release = &releases[selected_release];
-    println!(
-        "\nRelease: {}",
-        release.name.as_deref().unwrap_or(&release.tag_name)
-    );
-    println!("Tag: {}", release.tag_name);
-    if let Some(date) = &release.published_at {
-        println!("Published: {date}");
-    }
-    println!("GitHub: {}", release.html_url);
 
-    if let Some(body) = release
-        .body
-        .as_deref()
-        .filter(|body| !body.trim().is_empty())
-    {
-        println!("\nDescription:\n{body}");
-    }
+    if !args.quiet {
+        println!(
+            "\nRelease: {}",
+            release.name.as_deref().unwrap_or(&release.tag_name)
+        );
+        println!("Tag: {}", release.tag_name);
+        if let Some(date) = &release.published_at {
+            println!("Published: {date}");
+        }
+        println!("GitHub: {}", release.html_url);
 
-    println!("\nAssets ({}):", release.assets.len());
-    if release.assets.is_empty() {
-        println!("No downloadable files attached to this release.");
-    } else {
-        for (index, asset) in release.assets.iter().enumerate() {
-            println!("\n{}. {}", index + 1, asset.name);
-            println!("   Size: {}", format_bytes(asset.size));
-            println!("   Downloads: {}", asset.download_count);
-            println!("   URL: {}", asset.browser_download_url);
+        if let Some(body) = release
+            .body
+            .as_deref()
+            .filter(|body| !body.trim().is_empty())
+        {
+            println!("\nDescription:\n{body}");
+        }
+
+        println!("\nAssets ({}):", release.assets.len());
+        if release.assets.is_empty() {
+            println!("No downloadable files attached to this release.");
+        } else {
+            for (index, asset) in release.assets.iter().enumerate() {
+                println!("\n{}. {}", index + 1, asset.name);
+                println!("   Size: {}", format_bytes(asset.size));
+                println!("   Downloads: {}", asset.download_count);
+                println!("   URL: {}", asset.browser_download_url);
+            }
         }
     }
 

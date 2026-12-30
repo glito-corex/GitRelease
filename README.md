@@ -11,7 +11,8 @@ A lightweight Rust command-line tool for browsing and downloading releases publi
 - Downloads all assets from a release with `--install`.
 - Downloads one specific asset with `--asset`.
 - Chooses a custom download directory with `--output`.
-- Displays release notes and downloadable asset links, sizes, and download counts.
+- Hides release details with `--quiet`, keeping essential download output.
+- Displays release notes and downloadable asset links, sizes, and download counts by default.
 - Supports HTTPS and SSH repository URLs.
 
 ## Usage
@@ -68,6 +69,12 @@ Combine both options to download one asset to a specific directory:
 
 ```bash
 git-release --install --asset app-windows-x64.zip --output ./downloads https://github.com/owner/repository
+```
+
+Use `--quiet` to hide the banner, release metadata, description, and asset list. Download progress, errors, and the final result remain visible:
+
+```bash
+git-release https://github.com/owner/repository --install --last --quiet
 ```
 
 By default, downloaded files are saved in the `GitRelease-downloads` directory in the current working directory. GitRelease does not execute downloaded files.
