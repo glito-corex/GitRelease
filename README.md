@@ -1,105 +1,57 @@
 # GitRelease
 
-A lightweight Rust command-line tool for browsing and downloading releases published on GitHub repositories.
+A lightweight Rust command-line tool for browsing and downloading GitHub releases.
 
 ## Features
 
-- Fetches release information directly from the official GitHub REST API.
-- Works with public repositories without a GitHub token.
-- Interactive release selection.
-- Automatically selects the latest release with `--last`.
-- Downloads all assets from a release with `--install`.
-- Downloads one specific asset with `--asset`.
-- Chooses a custom download directory with `--output`.
-- Hides release details with `--quiet`, keeping essential download output.
-- Displays release notes and downloadable asset links, sizes, and download counts by default.
-- Supports HTTPS and SSH repository URLs.
+- Official GitHub REST API integration; no token required for public repositories.
+- Interactive release selection or automatic selection with --last.
+- Select an exact release using --tag.
+- List releases non-interactively using --list.
+- Filter to pre-releases using --pre-release.
+- Display release details without downloading using --info.
+- Download all assets with --install or one exact filename with --asset.
+- Choose a destination with --output.
+- Verify SHA-256 checksums with --checksum when GitHub provides a digest.
+- Reduce output with --quiet.
+- HTTPS and SSH repository URLs are supported.
 
 ## Usage
 
-Run the executable directly:
+Basic interactive selection: git-release https://github.com/owner/repository
 
-```bash
-git-release --dir https://github.com/owner/repository
-```
+List releases: git-release https://github.com/owner/repository --list
 
-GitRelease is also designed as an external Git subcommand. Put `git-release.exe` (or the matching platform binary) in a directory available through `PATH`, then run:
+Select a release: git-release https://github.com/owner/repository --tag v1.2.0
 
-```bash
-git release --dir https://github.com/owner/repository
-```
+Show release details: git-release https://github.com/owner/repository --info --tag v1.2.0
 
-SSH URLs are also supported:
+Show latest release details: git-release https://github.com/owner/repository --info --last
 
-```bash
-git release --dir git@github.com:owner/repository.git
-```
+List only pre-releases: git-release https://github.com/owner/repository --pre-release --list
 
-Limit the number of releases retrieved (1 to 100):
+Download latest release: git-release https://github.com/owner/repository --install --last
 
-```bash
-git release --dir https://github.com/owner/repository --limit 10
-```
+Download and verify one asset: git-release https://github.com/owner/repository --install --last --asset app-windows-x64.zip --checksum
 
-Download all assets from the interactively selected release:
+Choose a download directory: git-release https://github.com/owner/repository --install --last --output ./downloads
 
-```bash
-git-release --install https://github.com/owner/repository
-```
+Use --quiet to hide the banner and release metadata while keeping download messages and errors.
 
-Automatically download all assets from the latest release:
-
-```bash
-git-release --install --last https://github.com/owner/repository
-```
-
-Download only one asset by its exact filename:
-
-```bash
-git-release --install --asset app-windows-x64.zip https://github.com/owner/repository
-```
-
-Choose a custom output directory:
-
-```bash
-git-release --install --output ./downloads https://github.com/owner/repository
-```
-
-Combine both options to download one asset to a specific directory:
-
-```bash
-git-release --install --asset app-windows-x64.zip --output ./downloads https://github.com/owner/repository
-```
-
-Use `--quiet` to hide the banner, release metadata, description, and asset list. Download progress, errors, and the final result remain visible:
-
-```bash
-git-release https://github.com/owner/repository --install --last --quiet
-```
-
-By default, downloaded files are saved in the `GitRelease-downloads` directory in the current working directory. GitRelease does not execute downloaded files.
+Downloaded files are saved in GitRelease-downloads by default. GitRelease never executes downloaded files.
 
 ## Build locally
 
-```bash
-cargo build --release
-```
-
-The executable is created in `target/release/` (`git-release.exe` on Windows).
+Run cargo build --release.
 
 ## GitHub Actions
 
-The workflow builds Windows x64, Linux x64, macOS Intel, and macOS Apple Silicon binaries. Pushing a tag beginning with `v` also creates a GitHub Release and attaches the compiled archives.
-
-```bash
-git tag v0.1.0
-git push origin v0.1.0
-```
+The workflow builds Windows x64, Linux x64, macOS Intel, and macOS Apple Silicon binaries. Pushing a tag beginning with v creates a GitHub Release and attaches the compiled archives.
 
 ## API
 
-GitRelease uses the public GitHub REST API endpoint `GET /repos/{owner}/{repo}/releases`. Public repositories do not require authentication. GitHub's unauthenticated API rate limits apply.
+GitRelease uses GET /repos/{owner}/{repo}/releases. Public repositories do not require authentication. GitHub's unauthenticated API rate limits apply.
 
 ## License
 
-GitRelease is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+MIT. See LICENSE for details.
